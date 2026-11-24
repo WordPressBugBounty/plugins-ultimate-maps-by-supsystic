@@ -44,6 +44,15 @@ $margin = esc_attr(@$this->currentMap['html_options']['margin']);
     #mapConElem_<?php echo $viewId; ?>{
         width:<?php echo esc_attr($width); ?>
     }
+    <?php
+    // "Alignment" (shortcode/block/widget align): position the whole map box, which has the set width. The float above sits
+    // on the inner map element, which is always 100% wide, so it never moved anything.
+    if (in_array($align, ['left', 'center', 'right'], true)) { ?>
+    #mapConElem_<?php echo $viewId; ?>{
+        margin-left: <?php echo $align === 'left' ? '0' : 'auto'; ?>;
+        margin-right: <?php echo $align === 'right' ? '0' : 'auto'; ?>;
+    }
+    <?php } ?>
     <?php if (isset($this->currentMap['params']['infownd_title_color'])) { ?>
         #<?php echo $mapHtmlId; ?> .umsInfoWindowtitle {
             color: <?php echo esc_attr($this->currentMap['params']['infownd_title_color']); ?> !important;

@@ -52,6 +52,9 @@ class installerUms
       ['code' => 'supsystic_promo', 'type_id' => 1, 'has_tab' => 0, 'label' => 'Promo', 'description' => 'Promo'],
       ['code' => 'icons', 'type_id' => 1, 'has_tab' => 1, 'label' => 'Marker Icons', 'description' => 'Marker Icons'],
       ['code' => 'csv', 'type_id' => 1, 'has_tab' => 0, 'label' => 'csv', 'description' => ''],
+      // The WordPress widget. installerDbUpdaterUms::update_109() never added it since 1.1.18 (dbUms::exist() checks
+      // only that the table exists), so sites installed since then had no "Ultimate Maps" widget.
+      ['code' => 'maps_widget', 'type_id' => 1, 'has_tab' => 0, 'label' => 'maps_widget', 'description' => 'maps_widget'],
     ];
     foreach ($coreModules as $coreModule) {
       $existingId = $wpdb->get_var($wpdb->prepare("SELECT id FROM `{$tableName}` WHERE code = %s", $coreModule['code']));

@@ -14,17 +14,19 @@ class Widget_Ultimate_Maps_Ums extends Widget_Base
 
   public function get_title()
   {
-    return esc_html__('Ultimate Maps by Supsystic', UMS_LANG_CODE);
+    // In the shared "Supsystic" category, so no "by Supsystic" (.claude/fix/shared/gutenberg-supsystic-category.md §3)
+    return esc_html__('Ultimate Maps', UMS_LANG_CODE);
   }
 
   public function get_icon()
   {
-    return 'eicon-google-maps';
+    // The Supsystic logo, painted by the maps module CSS (.claude/fix/shared/builder-blocks-branding.md)
+    return 'supsystic-el-icon';
   }
 
   public function get_categories()
   {
-    return ['basic', 'general'];
+    return ['supsystic'];
   }
 
   public function get_keywords()
@@ -50,6 +52,8 @@ class Widget_Ultimate_Maps_Ums extends Widget_Base
       'default' => $this->getDefaultMapId(),
     ]);
 
+    $this->addMapLinks();
+
     $this->add_control('width', [
       'label' => esc_html__('Width', UMS_LANG_CODE),
       'type' => Controls_Manager::TEXT,
@@ -69,6 +73,7 @@ class Widget_Ultimate_Maps_Ums extends Widget_Base
       'options' => [
         '' => esc_html__('Default', UMS_LANG_CODE),
         'left' => esc_html__('Left', UMS_LANG_CODE),
+        'center' => esc_html__('Center', UMS_LANG_CODE),
         'right' => esc_html__('Right', UMS_LANG_CODE),
         'none' => esc_html__('None', UMS_LANG_CODE),
       ],
@@ -98,6 +103,38 @@ class Widget_Ultimate_Maps_Ums extends Widget_Base
     }
 
     echo \frameUms::_()->getModule('maps')->drawMapFromShortcode($params);
+  }
+
+  /**
+   * "Edit this map · Create a map" under the map select, for map managers only. The edit link gets the chosen map's id
+   * on click (maps module editor script); its plain href is the maps list.
+   */
+  private function addMapLinks()
+  {
+    $frame = \frameUms::_();
+    $mapsModule = $frame->getModule('maps');
+    $menu = $frame->getModule('adminmenu');
+    if (!$mapsModule || !$menu || !current_user_can($menu->getMainCap())) {
+      return;
+    }
+    $options = $frame->getModule('options');
+    $create = '<a href="' . esc_url($options->getTabUrl('maps_add_new')) . '" target="_blank">' . esc_html__('Create a map in Ultimate Maps', UMS_LANG_CODE) . '</a>';
+    $edit =
+      '<a class="ums-el-edit-map" href="' . esc_url($options->getTabUrl('maps')) . '" data-ums-edit="' . esc_url($mapsModule->getEditMapLink('')) . '" target="_blank">' .
+      esc_html__('Edit this map in Ultimate Maps', UMS_LANG_CODE) .
+      '</a>';
+    $this->add_control('ums_map_links', [
+      'type' => Controls_Manager::RAW_HTML,
+      'raw' => $edit . ' · ' . $create,
+      'content_classes' => 'elementor-descriptor',
+      'condition' => ['map_id!' => ''],
+    ]);
+    $this->add_control('ums_map_create_link', [
+      'type' => Controls_Manager::RAW_HTML,
+      'raw' => $create,
+      'content_classes' => 'elementor-descriptor',
+      'condition' => ['map_id' => ''],
+    ]);
   }
 
   private function getMapsOptions()

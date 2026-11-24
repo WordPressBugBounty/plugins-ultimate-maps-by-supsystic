@@ -211,6 +211,11 @@ class mapsViewUms extends viewUms
         }
         $mapObj['markers'] = array_values($mapObj['markers']); // 'reindex' array
       }
+      // Maps that take markers from site visitors (PRO "Add markers from the front end"): their markers can't run
+      // script on the page. Markers of the other maps come from the site's own editors and are printed as saved.
+      if (!empty($mapObj['params']['frontend_add_markers'])) {
+        $mapObj['markers'] = $this->_neutralizeMarkersForOutput($mapObj['markers']);
+      }
     }
     if (empty($mapObj['params']['map_display_mode'])) {
       $mapObj['params']['map_display_mode'] = 'map';
@@ -255,6 +260,26 @@ class mapsViewUms extends viewUms
     return $res . parent::getInlineContent('mapsDrawMap') . $this->getInlineMapDataJs($mapObj);
   }
 
+  /**
+   * Front end, maps with visitor markers: marker descriptions and links can't run script (on* attributes, javascript: links).
+   * The stored markers are not changed; everything else in the description is printed as before.
+   */
+  private function _neutralizeMarkersForOutput($markers)
+  {
+    if (empty($markers) || !is_array($markers)) {
+      return $markers;
+    }
+    foreach ($markers as $key => $marker) {
+      if (!empty($marker['description']) && is_string($marker['description'])) {
+        $markers[$key]['description'] = utilsUms::neutralizeActiveHtml($marker['description']);
+      }
+      if (!empty($marker['params']['marker_link_src']) && utilsUms::isScriptUrl($marker['params']['marker_link_src'])) {
+        $markers[$key]['params']['marker_link'] = 0;
+        $markers[$key]['params']['marker_link_src'] = '';
+      }
+    }
+    return $markers;
+  }
   private function getInlineMapDataJs($mapObj)
   {
     $jsonOptions = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
@@ -702,6 +727,98 @@ class mapsViewUms extends viewUms
     dispatcherUms::doAction('afterConnectMapAssets', $map, $forAdminArea);
   }
 
+  /**
+   * Builder previews (Elementor editor, block editor) get map HTML without a page load. Nothing of the maps is loaded
+   * up front: the page gets the list of the scripts and styles of each map, and js/builder.preview.js loads the list of
+   * a map only when that map shows up. A page without maps loads nothing more.
+   * @return array ['assets' => [['t' => js|css, 'h', 'src', 'data', 'before', 'after'], ...], 'maps' => [map id => [asset index, ...]], 'all' => [...]]
+   */
+  public function getBuilderPreviewAssets()
+  {
+    $wpScripts = wp_scripts();
+    $wpStyles = wp_styles();
+    $maps = frameUms::_()->getModule('maps')->getModel()->getAllMaps();
+    if (empty($maps)) {
+      $maps = [[]];
+    }
+    $res = ['assets' => [], 'maps' => [], 'all' => []];
+    $index = [];
+    foreach ($maps as $map) {
+      $queued = ['css' => $wpStyles->queue, 'js' => $wpScripts->queue];
+      frameUms::_()->getModule('templates')->loadCoreJs(true);
+      $this->connectMapsAssets($map);
+      frameUms::_()->addScript('frontend.maps', $this->getModule()->getModPath() . 'js/frontend.maps.js', ['jquery', 'commonUms', 'coreUms', 'ums.core.maps', 'ums.core.marker'], false, true);
+      $list = [];
+      foreach (['css' => $wpStyles, 'js' => $wpScripts] as $type => $deps) {
+        $added = array_values(array_diff($deps->queue, $queued[$type]));
+        // Only listed: nothing of it is printed on the page
+        $deps->dequeue($added);
+        foreach ($this->_builderPreviewOrder($deps, $added) as $handle) {
+          $key = $type . ':' . $handle;
+          if (!isset($index[$key])) {
+            $asset = $this->_builderPreviewAsset($deps, $handle, $type);
+            $index[$key] = $asset ? count($res['assets']) : -1;
+            if ($asset) {
+              $res['assets'][] = $asset;
+            }
+          }
+          if ($index[$key] >= 0) {
+            $list[] = $index[$key];
+          }
+        }
+      }
+      $res['maps'][isset($map['id']) ? (int) $map['id'] : 0] = $list;
+      $res['all'] = array_values(array_unique(array_merge($res['all'], $list)));
+    }
+    return $res;
+  }
+  /**
+   * Handles with their dependencies first, in the order WordPress would print them.
+   */
+  private function _builderPreviewOrder($deps, $handles, &$seen = [])
+  {
+    $out = [];
+    foreach ($handles as $handle) {
+      if (isset($seen[$handle]) || !isset($deps->registered[$handle])) {
+        continue;
+      }
+      $seen[$handle] = true;
+      $out = array_merge($out, $this->_builderPreviewOrder($deps, (array) $deps->registered[$handle]->deps, $seen), [$handle]);
+    }
+    return $out;
+  }
+  /**
+   * One script or style for the builder preview list: its URL (as WordPress builds it) and its inline code.
+   */
+  private function _builderPreviewAsset($deps, $handle, $type)
+  {
+    $obj = $deps->registered[$handle];
+    $isJs = $type === 'js';
+    $data = $isJs ? $deps->get_data($handle, 'data') : '';
+    $before = $isJs ? $deps->get_data($handle, 'before') : [];
+    $after = $deps->get_data($handle, 'after');
+    $src = $obj->src;
+    if ($src) {
+      if (!preg_match('|^(https?:)?//|', $src) && !($deps->content_url && strpos($src, $deps->content_url) === 0)) {
+        $src = $deps->base_url . $src;
+      }
+      $ver = $obj->ver === null ? '' : ($obj->ver ? $obj->ver : $deps->default_version);
+      if ($ver !== '' && $ver !== false) {
+        $src = add_query_arg('ver', $ver, $src);
+      }
+      $src = esc_url_raw(apply_filters($isJs ? 'script_loader_src' : 'style_loader_src', $src, $handle));
+    } elseif (!$data && empty($before) && empty($after)) {
+      return null; // a group handle like "jquery": its dependencies carry the files
+    }
+    return [
+      't' => $type,
+      'h' => $handle,
+      'src' => $src ? $src : '',
+      'data' => is_string($data) ? $data : '',
+      'before' => is_array($before) ? implode("\n", array_filter($before, 'is_string')) : '',
+      'after' => is_array($after) ? implode("\n", array_filter($after, 'is_string')) : '',
+    ];
+  }
   public function generateSocialSharingHtml($map)
   {
     $res = '';

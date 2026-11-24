@@ -19,6 +19,9 @@ if (empty($this->data['img_height'])) {
           'value' => isset($this->data['id']) ? esc_attr($this->data['id']) : 0,
           'options' => $this->mapsOpts,
         ]); ?>
+        <?php if (count($this->mapsOpts) < 2 && current_user_can(frameUms::_()->getModule('adminmenu')->getMainCap())) { ?>
+            <a href="<?php echo esc_url(frameUms::_()->getModule('options')->getTabUrl('maps_add_new')); ?>" target="_blank"><?php esc_html_e('Create a map in Ultimate Maps', UMS_LANG_CODE); ?></a>
+        <?php } ?>
     </div>
 </div>
 <div class="umsWidgetRow">
@@ -56,6 +59,7 @@ if (empty($this->data['img_height'])) {
           'options' => [
             '' => esc_html__('Default', UMS_LANG_CODE),
             'left' => esc_html__('Left', UMS_LANG_CODE),
+            'center' => esc_html__('Center', UMS_LANG_CODE),
             'right' => esc_html__('Right', UMS_LANG_CODE),
             'none' => esc_html__('None', UMS_LANG_CODE),
           ],
@@ -86,49 +90,4 @@ if (empty($this->data['img_height'])) {
         <i class="supsystic-info"><?php esc_html_e('Set zoom level from 1 to 21', UMS_LANG_CODE); ?></i>
     </div>
 </div>
-<div class="umsWidgetRow">
-    <div class="umsWidgetRowCell umsFirstCell">
-        <label for="<?php echo esc_attr($this->widget->get_field_id('display_as_img')); ?>"><?php esc_html_e('Display as image', UMS_LANG_CODE); ?></label>
-    </div>
-    <div class="umsWidgetRowCell umsLastCell">
-        <?php echo htmlUms::checkbox($this->widget->get_field_name('display_as_img'), [
-          'attrs' => 'id="' . esc_attr($this->widget->get_field_id('display_as_img')) . '"',
-          'checked' => isset($this->data['display_as_img']),
-        ]); ?>
-        <br />
-        <i class="supsystic-info"><?php esc_html_e('Map will be displayed as an image at the sidebar, on click - will be opened in a popup', UMS_LANG_CODE); ?></i>
-        <div class="umsWidgetSuboptions" id="<?php echo esc_attr($this->widget->get_field_id('img_params_shell')); ?>" style="display: none;">
-            <div class="umsWidgetSuboptionsCell">
-                <label for="<?php echo esc_attr($this->widget->get_field_id('img_width')); ?>"><?php esc_html_e('Image width (in px)', UMS_LANG_CODE); ?>:</label>
-                <?php echo htmlUms::text($this->widget->get_field_name('img_width'), [
-                  'attrs' => 'id="' . esc_attr($this->widget->get_field_id('img_width')) . '"',
-                  'value' => $this->data['img_width'],
-                ]); ?>
-            </div>
-            <div class="umsWidgetSuboptionsCell">
-                <label for="<?php echo esc_attr($this->widget->get_field_id('img_height')); ?>"><?php esc_html_e('Image height (in px)', UMS_LANG_CODE); ?>:</label>
-                <?php echo htmlUms::text($this->widget->get_field_name('img_height'), [
-                  'attrs' => 'id="' . esc_attr($this->widget->get_field_id('img_height')) . '"',
-                  'value' => $this->data['img_height'],
-                ]); ?>
-            </div>
-        </div>
-    </div>
-</div>
-<script type="text/javascript">
-    // <!--
-    jQuery(function () {
-        function checkOpenImgParams() {
-            if (jQuery('#<?php echo esc_js($this->widget->get_field_id('display_as_img')); ?>').prop('checked')) {
-                jQuery('#<?php echo esc_js($this->widget->get_field_id('img_params_shell')); ?>').show();
-            } else {
-                jQuery('#<?php echo esc_js($this->widget->get_field_id('img_params_shell')); ?>').hide();
-            }
-        }
-        checkOpenImgParams();
-        jQuery('#<?php echo esc_js($this->widget->get_field_id('display_as_img')); ?>').change(function () {
-            checkOpenImgParams();
-        });
-    });
-    // -->
-</script>
+<?php /* "Display as image" is gone: it worked only with the retired Google static map images and showed the live map anyway */ ?>

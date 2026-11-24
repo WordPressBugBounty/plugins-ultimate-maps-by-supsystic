@@ -161,6 +161,37 @@ function umsRefreshMapContainer(map) {
       jQuery(window).trigger("resize");
     }
   }, 100);
+  umsObserveMapContainer(map);
+}
+// A map that starts hidden (tabs, accordions, popups, display:none) has no size yet. When its container gets a size,
+// Leaflet measures it again and keeps the saved centre (pan: true), as it does on a window resize. Maps that are
+// visible from the start don't change: Leaflet does nothing while the size stays the same.
+function umsObserveMapContainer(map) {
+  if (typeof ResizeObserver === "undefined" || !map || typeof map.getRawMapInstance !== "function") {
+    return;
+  }
+  var rawMap = map.getRawMapInstance();
+  if (!rawMap || typeof rawMap.invalidateSize !== "function" || typeof rawMap.getContainer !== "function") {
+    return;
+  }
+  var container = rawMap.getContainer();
+  if (!container || container.umsResizeObserved) {
+    return;
+  }
+  container.umsResizeObserved = true;
+  var queued = false;
+  new ResizeObserver(function () {
+    if (queued) {
+      return;
+    }
+    queued = true;
+    (window.requestAnimationFrame || window.setTimeout)(function () {
+      queued = false;
+      if (container.offsetWidth && container.offsetHeight) {
+        rawMap.invalidateSize({ pan: true, debounceMoveend: true });
+      }
+    });
+  }).observe(container);
 }
 function umsGetMapInfoById(id) {
   if (

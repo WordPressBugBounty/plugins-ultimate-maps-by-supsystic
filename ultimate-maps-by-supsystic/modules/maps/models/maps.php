@@ -142,8 +142,10 @@ class mapsModelUms extends modelUms
     foreach ($mapOptKeys as $k) {
       $mapOpts[$k] = isset($params[$k]) ? $params[$k] : null;
     }
+    // Emoji can't be stored in the utf8 tables: they are kept as HTML entities (only text that has them)
+    $mapOpts = utilsUms::encodeEmojiForTable($mapOpts, 'ums_maps', 'params');
     $insert = [
-      'title' => trim($params['title']),
+      'title' => utilsUms::encodeEmojiForTable(trim($params['title']), 'ums_maps', 'title'),
       'html_options' => utilsUms::serialize($htmlOpts),
       'params' => utilsUms::serialize($mapOpts),
       'create_date' => date('Y-m-d H:i:s'),
@@ -152,6 +154,16 @@ class mapsModelUms extends modelUms
       $insert['engine'] = $params['engine_from_req'];
     }
     return $insert;
+  }
+  /**
+   * A save the database refused: tell the user instead of failing silently.
+   */
+  private function _pushDbError()
+  {
+    global $wpdb;
+    if (!$this->getErrors()) {
+      $this->pushError(sprintf(__('The map could not be saved: %s', UMS_LANG_CODE), $wpdb->last_error ? $wpdb->last_error : __('database error', UMS_LANG_CODE)));
+    }
   }
   private function _validateSaveMap($map)
   {
@@ -205,6 +217,8 @@ class mapsModelUms extends modelUms
       $res = $wpdb->update($tableName, $data_update, $data_where);
       if ($res) {
         dispatcherUms::doAction('afterMapUpdate', $params['id'], $data);
+      } elseif ($res === false) {
+        $this->_pushDbError();
       }
       return $res;
     }
@@ -227,14 +241,13 @@ class mapsModelUms extends modelUms
           'params' => $params,
           'create_date' => $create_date,
         ]);
-        if ($res) {
-          $newMapId = $wpdb->insert_id;
-        }
+        $newMapId = $res ? $wpdb->insert_id : 0;
         if ($newMapId) {
           dispatcherUms::doAction('afterMapInsert', $newMapId, $params);
           return $newMapId;
         } else {
           $this->pushError(frameUms::_()->getTable('maps')->getErrors());
+          $this->_pushDbError();
         }
       }
     } else {

@@ -26,6 +26,8 @@ class mapsUms extends moduleUms
   public function init()
   {
     dispatcherUms::addFilter('mainAdminTabs', [$this, 'addAdminTab']);
+    // The shared "Supsystic" block category, first in the inserter (.claude/fix/shared/gutenberg-supsystic-category.md)
+    add_filter(function_exists('get_default_block_categories') ? 'block_categories_all' : 'block_categories', [$this, 'addSupsysticBlockCategory'], 5);
     $this->registerGutenbergBlock();
     add_action('wp_head', [$this, 'addMapStyles']);
     add_action('template_redirect', [$this, 'getMapsInPosts']);
@@ -36,10 +38,101 @@ class mapsUms extends moduleUms
       add_action('elementor/widgets/register', [$this, 'registerElementorWidget']);
     }
     add_shortcode(UMS_SHORTCODE, [$this, 'drawMapFromShortcode']);
+    // Builder previews insert the map HTML without loading a page, so the map scripts are loaded there up front
+    add_action('elementor/preview/enqueue_scripts', [$this, 'connectBuilderPreviewAssets']);
+    // Elementor panel: the Supsystic icon of the widget and the "Edit this map" link (.claude/fix/shared/builder-blocks-branding.md)
+    add_action('elementor/editor/after_enqueue_styles', [$this, 'printElementorEditorStyle']);
+    // The shared "Supsystic" widget category at the top of the Elementor panel (.claude/fix/shared/gutenberg-supsystic-category.md §3)
+    add_action('elementor/elements/categories_registered', [$this, 'addElementorCategory'], 5);
+    add_action('elementor/editor/after_enqueue_scripts', [$this, 'addElementorEditorScript']);
+    add_action('enqueue_block_assets', [$this, 'connectBlockEditorPreviewAssets']);
     // Add to admin bar new item
     add_action('admin_bar_menu', [$this, 'addAdminBarNewItem'], 300);
+    // Classic editor (wp_editor / TinyMCE) toolbar button: pick a map, insert its shortcode
+    // (.claude/fix/shared/classic-editor-buttons.md). These filters run only where an editor is set up.
+    // Priority 20: Elementor removes every priority-10 TinyMCE plugin/button filter before building its Text Editor
+    add_filter('mce_external_plugins', [$this, 'addMceButtonPlugin'], 20);
+    add_filter('mce_buttons', [$this, 'addMceButton'], 20);
+    add_filter('tiny_mce_before_init', [$this, 'addMceButtonData']);
   }
 
+  /**
+   * Elementor editor preview: the widget is rendered by AJAX after the page loaded, so its map would get no scripts.
+   * The preview gets only a small loader with the list of each map's scripts and styles; a map's list is loaded when
+   * that map shows up (js/builder.preview.js), so pages without maps load nothing more.
+   */
+  public function connectBuilderPreviewAssets()
+  {
+    $assets = $this->getView()->getBuilderPreviewAssets();
+    frameUms::_()->addScript('ums-builder-preview', $this->getModPath() . 'js/builder.preview.js');
+    wp_add_inline_script('ums-builder-preview', 'window.umsBuilderPreview=' . wp_json_encode($assets) . ';', 'before');
+  }
+  /**
+   * Block editor (iframe or not): the same loader plus a small helper that runs the map script of each block preview.
+   * enqueue_block_assets also runs on the site, where the shortcode/block loads what it needs itself.
+   */
+  public function connectBlockEditorPreviewAssets()
+  {
+    if (!is_admin() || !function_exists('get_current_screen')) {
+      return;
+    }
+    $screen = get_current_screen();
+    if (empty($screen) || !method_exists($screen, 'is_block_editor') || !$screen->is_block_editor()) {
+      return;
+    }
+    $this->connectBuilderPreviewAssets();
+    frameUms::_()->addScript('ums-gutenberg-maps-preview', $this->getModPath() . 'gutenberg/ultimate-maps-block-preview.js', ['ums-builder-preview']);
+  }
+  /**
+   * Elementor panel icons are font glyphs: the widget icon class paints the Supsystic logo as a mask in the text colour.
+   */
+  public function printElementorEditorStyle()
+  {
+    $mask = 'url("' . esc_url(UMS_IMG_PATH . 'supsystic-adminbar.png') . '") center / contain no-repeat';
+    wp_register_style('ums-elementor-editor', false, [], UMS_VERSION_PLUGIN);
+    wp_enqueue_style('ums-elementor-editor');
+    wp_add_inline_style(
+      'ums-elementor-editor',
+      '.elementor-element .icon .supsystic-el-icon::before, .supsystic-el-icon::before { content: ""; display: inline-block; width: 1em; height: 1em; vertical-align: middle;' .
+        ' background-color: currentColor; -webkit-mask: ' . $mask . '; mask: ' . $mask . '; }'
+    );
+  }
+  /**
+   * "Edit this map": the link gets the map chosen in the panel when it is clicked.
+   */
+  public function addElementorEditorScript()
+  {
+    if (!current_user_can(frameUms::_()->getModule('adminmenu')->getMainCap())) {
+      return;
+    }
+    wp_add_inline_script(
+      'elementor-editor',
+      'jQuery(document).on("mousedown click keydown", "a.ums-el-edit-map", function () {' .
+        ' var s = jQuery(this).closest(".elementor-controls-stack, #elementor-panel").find("select[data-setting=\"map_id\"]").first();' .
+        ' if (s.length && s.val()) { this.href = this.getAttribute("data-ums-edit") + encodeURIComponent(s.val()); } });'
+    );
+  }
+  public function addElementorCategory($elementsManager)
+  {
+    if (!is_object($elementsManager) || !method_exists($elementsManager, 'add_category')) {
+      return;
+    }
+    $cats = method_exists($elementsManager, 'get_categories') ? $elementsManager->get_categories() : [];
+    if (isset($cats['supsystic'])) {
+      return; // another Supsystic plugin already added it
+    }
+    $elementsManager->add_category('supsystic', ['title' => 'Supsystic', 'icon' => 'supsystic-el-icon']);
+    // Elementor has no public API for the order: move it to the top by reflection; if this Elementor differs, it stays where it is
+    try {
+      $prop = new \ReflectionProperty($elementsManager, 'categories');
+      $prop->setAccessible(true);
+      $all = $prop->getValue($elementsManager);
+      if (is_array($all) && isset($all['supsystic'])) {
+        $prop->setValue($elementsManager, ['supsystic' => $all['supsystic']] + $all);
+      }
+    } catch (\Throwable $e) {
+    }
+  }
   public function registerElementorWidget($widgetsManager = null)
   {
     if ($this->_elementorWidgetRegistered) {
@@ -70,6 +163,20 @@ class mapsUms extends moduleUms
     }
   }
 
+  /**
+   * Adds the "Supsystic" category once, whichever Supsystic plugins are active, and puts it first.
+   */
+  public function addSupsysticBlockCategory($categories)
+  {
+    $categories = (array) $categories;
+    foreach ($categories as $c) {
+      if (isset($c['slug']) && $c['slug'] === 'supsystic') {
+        return $categories;
+      }
+    }
+    array_unshift($categories, ['slug' => 'supsystic', 'title' => 'Supsystic', 'icon' => null]);
+    return $categories;
+  }
   public function registerGutenbergBlock()
   {
     if (!function_exists('register_block_type') || !function_exists('wp_register_script')) {
@@ -85,16 +192,24 @@ class mapsUms extends moduleUms
     wp_register_script(
       $scriptHandle,
       $this->getModPath() . 'gutenberg/ultimate-maps-block.js',
-      ['wp-blocks', 'wp-element', 'wp-components', 'wp-i18n', 'wp-server-side-render'],
+      ['wp-blocks', 'wp-element', 'wp-components', 'wp-i18n', 'wp-server-side-render', 'wp-block-editor'],
       UMS_VERSION_PLUGIN,
       true
     );
+    $canManage = current_user_can(frameUms::_()->getModule('adminmenu')->getMainCap());
     wp_localize_script($scriptHandle, 'umsGutenbergMaps', [
       'maps' => $this->getMapsOptionsForEditor(),
       'defaultMapId' => $this->getDefaultMapId(),
+      // Supsystic icon + Edit / Create links (.claude/fix/shared/builder-blocks-branding.md); links only for map managers
+      'icon' => UMS_IMG_PATH . 'supsystic-adminbar.png',
+      'canManage' => $canManage,
+      'editUrl' => $canManage ? $this->getEditMapLink('') : '',
+      'newUrl' => $canManage ? frameUms::_()->getModule('options')->getTabUrl($this->getCode() . '_add_new') : '',
     ]);
 
     register_block_type('supsystic/ultimate-maps', [
+      'category' => 'supsystic',
+      'description' => __('Display an interactive map with markers: OpenStreetMap with no API key, or Mapbox, Bing, Thunderforest and more.', UMS_LANG_CODE),
       'editor_script' => $scriptHandle,
       'render_callback' => [$this, 'renderGutenbergBlock'],
       'attributes' => [
@@ -131,7 +246,7 @@ class mapsUms extends moduleUms
     if (isset($attributes['height']) && $attributes['height'] !== '') {
       $params['height'] = absint($attributes['height']);
     }
-    if (!empty($attributes['align']) && in_array($attributes['align'], ['left', 'right', 'none'], true)) {
+    if (!empty($attributes['align']) && in_array($attributes['align'], ['left', 'center', 'right', 'none'], true)) {
       $params['align'] = $attributes['align'];
     }
 
@@ -397,6 +512,82 @@ class mapsUms extends moduleUms
     $this->getMarkerLists();
     return isset($this->_markersLists[$key]) ? $this->_markersLists[$key] : false;
   }
+  public function addMceButtonPlugin($plugins)
+  {
+    if (current_user_can('edit_posts')) {
+      $plugins = (array) $plugins;
+      $plugins['supsysticUltimateMap'] = $this->getModPath() . 'js/editor.mce.button.js?ver=' . UMS_VERSION_PLUGIN;
+    }
+    return $plugins;
+  }
+  /**
+   * The Supsystic buttons sit together after one separator, before the toolbar toggle (wp_adv).
+   */
+  public function addMceButton($buttons)
+  {
+    if (!current_user_can('edit_posts')) {
+      return $buttons;
+    }
+    $buttons = (array) $buttons;
+    if (in_array('supsysticUltimateMap', $buttons, true)) {
+      return $buttons;
+    }
+    $add = ['supsysticUltimateMap'];
+    $hasGroup = false;
+    foreach ($buttons as $button) {
+      if (is_string($button) && strpos($button, 'supsystic') === 0) {
+        $hasGroup = true;
+        break;
+      }
+    }
+    if (!$hasGroup) {
+      array_unshift($add, '|');
+    }
+    $pos = array_search('wp_adv', $buttons, true);
+    if ($pos === false) {
+      return array_merge($buttons, $add);
+    }
+    array_splice($buttons, $pos, 0, $add);
+    return $buttons;
+  }
+  /**
+   * The map list for the button popup, newest first: it travels with the editor settings, so no extra request.
+   */
+  public function addMceButtonData($init)
+  {
+    if (!current_user_can('edit_posts')) {
+      return $init;
+    }
+    $maps = [];
+    foreach ((array) $this->getModel()->getAllMaps(['simple' => true]) as $map) {
+      if (!empty($map['id'])) {
+        $maps[] = [
+          'id' => (int) $map['id'],
+          'title' => !empty($map['title']) ? wp_strip_all_tags($map['title']) : sprintf(__('Map #%d', UMS_LANG_CODE), (int) $map['id']),
+        ];
+      }
+    }
+    usort($maps, function ($a, $b) {
+      return $b['id'] - $a['id'];
+    });
+    $canManage = current_user_can(frameUms::_()->getModule('adminmenu')->getMainCap());
+    $init['supsystic_ums_maps'] = wp_json_encode([
+      'maps' => $maps,
+      'shortcode' => UMS_SHORTCODE,
+      'createUrl' => $canManage ? frameUms::_()->getModule('options')->getTabUrl($this->getCode() . '_add_new') : '',
+      'i18n' => [
+        'tooltip' => __('Insert an Ultimate Map', UMS_LANG_CODE),
+        'title' => __('Insert an Ultimate Map', UMS_LANG_CODE),
+        'select' => __('Map', UMS_LANG_CODE),
+        'search' => __('Search maps', UMS_LANG_CODE),
+        'empty' => __('There are no maps yet.', UMS_LANG_CODE),
+        'create' => __('Create a map in Ultimate Maps', UMS_LANG_CODE),
+        'insert' => __('Insert', UMS_LANG_CODE),
+        'cancel' => __('Cancel', UMS_LANG_CODE),
+      ],
+    ]);
+    return $init;
+  }
   public function addAdminBarNewItem($wp_admin_bar)
   {
     $mainCap = frameUms::_()->getModule('adminmenu')->getMainCap();
@@ -406,7 +597,8 @@ class mapsUms extends moduleUms
     $wp_admin_bar->add_menu([
       'parent' => 'new-content',
       'id' => UMS_CODE . '-admin-bar-new-item',
-      'title' => __('Google Map', UMS_LANG_CODE),
+      // Supsystic icon + text, the same in every Supsystic plugin (.claude/fix/shared/adminbar-new-items.md)
+      'title' => '<img src="' . esc_url(UMS_IMG_PATH . 'supsystic-adminbar.png') . '" alt="" width="16" height="16" style="width:16px;height:16px;vertical-align:middle;margin:-3px 6px 0 0;display:inline-block;">' . esc_html__('Ultimate Map', UMS_LANG_CODE),
       'href' => frameUms::_()
         ->getModule('options')
         ->getTabUrl($this->getCode() . '_add_new'),

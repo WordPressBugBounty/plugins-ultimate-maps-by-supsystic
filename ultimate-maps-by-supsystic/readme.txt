@@ -4,7 +4,7 @@ Tags: map, openstreetmap, leaflet, osm, map markers
 Requires at least: 5.9
 Tested up to: 7.1
 Requires PHP: 7.3
-Stable tag: 1.7.0
+Stable tag: 1.8.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -58,6 +58,14 @@ Change the provider of an existing map at any time. Your markers stay where they
 
 * Gutenberg block, Elementor widget, sidebar widget, shortcode and PHP snippet
 * Works with WPBakery, Divi, Beaver Builder and other page builders through the shortcode
+
+= Works with Gutenberg, Elementor and widgets =
+
+* **Gutenberg block** "Ultimate Maps" with a live map right in the editor and every setting in the sidebar, in the "Supsystic" block category
+* **Block widget editor:** put the map block into any sidebar or footer
+* **Classic WordPress widget** "Ultimate Maps by Supsystic" for sidebars and footers
+* **Elementor widget** with a live map preview and its settings in the panel, in the "Supsystic" category
+* **Classic editor:** a toolbar button inserts any map
 
 = Moving from Google Maps =
 
@@ -173,6 +181,17 @@ Please report security issues through the [Patchstack Vulnerability Disclosure P
 == Changelog ==
 
 = 2026 =
+
+= 1.8.0 — November 21, 2026 =
+
+* New: the Gutenberg block shows your map live in the editor, keeps the map, size and alignment in the sidebar and sits in the new "Supsystic" block category.
+* New: the Elementor widget shows a live map preview, with "Edit this map" and "Create a map" links right in its settings.
+* New: the "Ultimate Maps by Supsystic" widget for sidebars and footers, also in the block widget editor.
+* New: a classic editor toolbar button inserts any map in two clicks.
+* New: "+ New → Ultimate Map" in the admin bar and a refreshed admin menu.
+* Improved: map alignment (left, center, right) now applies in blocks, widgets and the shortcode.
+* Fixed: maps inside tabs, accordions and popups show in full as soon as they open, and names and descriptions with emoji save correctly.
+* Safer handling of marker descriptions.
 
 = 1.7.0 — November 15, 2026 =
 

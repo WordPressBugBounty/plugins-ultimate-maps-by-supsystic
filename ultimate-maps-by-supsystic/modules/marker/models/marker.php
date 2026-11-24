@@ -49,6 +49,15 @@ class markerModelUms extends modelUms
       $first_value = is_array($markerGroupIds) ? reset($markerGroupIds) : 0;
       $marker['marker_group_id'] = $first_value;
 
+      // Emoji can't be stored in the utf8 tables: they are kept as HTML entities (only text that has them)
+      foreach (['title', 'description', 'address'] as $emojiKey) {
+        if (isset($marker[$emojiKey])) {
+          $marker[$emojiKey] = utilsUms::encodeEmojiForTable($marker[$emojiKey], 'ums_markers', $emojiKey);
+        }
+      }
+      if (isset($marker['params'])) {
+        $marker['params'] = utilsUms::encodeEmojiForTable($marker['params'], 'ums_markers', 'params');
+      }
       $marker['params'] = isset($marker['params']) ? utilsUms::serialize($marker['params']) : '';
       if ($update) {
         dispatcherUms::doAction('beforeMarkerUpdate', $id, $marker);
@@ -148,6 +157,10 @@ class markerModelUms extends modelUms
         return $id;
       } else {
         $this->pushError(frameUms::_()->getTable('marker')->getErrors());
+        if (!$this->getErrors()) {
+          global $wpdb;
+          $this->pushError(sprintf(__('The marker could not be saved: %s', UMS_LANG_CODE), $wpdb->last_error ? $wpdb->last_error : __('database error', UMS_LANG_CODE)));
+        }
       }
     } else {
       $this->pushError(__('Please enter marker name', UMS_LANG_CODE), 'marker_opts[title]');

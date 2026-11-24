@@ -36,6 +36,10 @@ class reqUms
       if (in_array($key, $keys)) {
         if (!is_array($value)) {
           $value = strip_tags($value, $allowed);
+          // Site visitors and roles without the unfiltered_html right: keep the formatting, drop what runs script
+          if (!function_exists('current_user_can') || !current_user_can('unfiltered_html')) {
+            $value = utilsUms::neutralizeActiveHtml($value);
+          }
         }
       } else {
         if (!is_array($value)) {

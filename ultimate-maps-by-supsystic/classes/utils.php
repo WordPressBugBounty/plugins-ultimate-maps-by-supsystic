@@ -678,4 +678,128 @@ class utilsUms
   {
     return !empty($name) && class_exists($name) ? true : false;
   }
+  /**
+   * Plugin tables are created as utf8 (3 bytes), where MySQL refuses emoji and other 4-byte characters and the whole
+   * save fails. Strings with such characters get them as HTML entities (wp_encode_emoji, like WordPress does for posts).
+   * Nothing changes for text without 4-byte characters or for tables that are already utf8mb4.
+   * @param mixed $value String or array of strings
+   * @param string $table Table name without prefix, e.g. 'ums_markers'
+   * @param string $column Column to check the charset of
+   * @return mixed
+   */
+  public static function encodeEmojiForTable($value, $table, $column = 'title')
+  {
+    static $charsets = [];
+    if (is_array($value)) {
+      foreach ($value as $k => $v) {
+        $value[$k] = self::encodeEmojiForTable($v, $table, $column);
+      }
+      return $value;
+    }
+    if (!is_string($value) || !function_exists('wp_encode_emoji') || !preg_match('/[\x{10000}-\x{10FFFF}]/u', $value)) {
+      return $value;
+    }
+    $key = $table . '.' . $column;
+    if (!isset($charsets[$key])) {
+      global $wpdb;
+      $charset = $wpdb->get_col_charset($wpdb->prefix . $table, $column);
+      $charsets[$key] = is_string($charset) ? $charset : '';
+    }
+    return $charsets[$key] === 'utf8mb4' ? $value : wp_encode_emoji($value);
+  }
+  /**
+   * A URL that runs script when it is opened: javascript:, vbscript:, or data: (data:image/... is kept for pictures).
+   * @param string $url
+   * @param string $attr Attribute the URL comes from (src and poster may keep data:image/...)
+   * @return bool
+   */
+  public static function isScriptUrl($url, $attr = 'href')
+  {
+    if (!is_string($url) || $url === '') {
+      return false;
+    }
+    // Entities the way a browser reads them in a URL: &#106 and &#x6a also without ";", HTML5 names (&colon; &Tab;)
+    $url = preg_replace_callback(
+      '/&#(?:[xX]([0-9a-fA-F]{1,8})|([0-9]{1,10}));?/',
+      function ($m) {
+        $code = isset($m[1]) && $m[1] !== '' ? hexdec($m[1]) : (int) $m[2];
+        return $code > 0 && $code < 0x110000 ? html_entity_decode('&#' . $code . ';', ENT_QUOTES | ENT_HTML5, 'UTF-8') : '';
+      },
+      $url
+    );
+    $url = html_entity_decode($url, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    // Ignore spaces, control characters and the slashes/quotes of slashed request data (\"javascript:...\")
+    $url = strtolower(ltrim(preg_replace('/[\x00-\x20\\\\]+/', '', $url), '"\''));
+    if (strpos($url, 'javascript:') === 0 || strpos($url, 'vbscript:') === 0) {
+      return true;
+    }
+    if (strpos($url, 'data:') === 0) {
+      return !(in_array($attr, ['src', 'poster'], true) && strpos($url, 'data:image/') === 0);
+    }
+    return false;
+  }
+  /**
+   * Removes only what makes HTML run script: on* attributes (onclick, onerror...) and javascript:/vbscript:/data: URLs.
+   * Every tag, style and other attribute stays as it is, so pictures, links, videos and iframes look the same.
+   * Used on output (the database is not changed) and on input from users without the unfiltered_html right.
+   * @param string $html
+   * @return string
+   */
+  public static function neutralizeActiveHtml($html)
+  {
+    if (!is_string($html) || $html === '' || strpos($html, '<') === false) {
+      return $html;
+    }
+    $urlAttrs = ['href', 'src', 'action', 'formaction', 'xlink:href', 'data', 'poster', 'background', 'srcdoc'];
+    // WordPress 6.3.2+: a real HTML tokenizer, the rest of the markup is kept byte for byte. Older tag processors
+    // (6.2.0 - 6.3.1) remove only the first copy of a repeated attribute, so they get the pattern way below.
+    if (class_exists('WP_HTML_Tag_Processor') && property_exists('WP_HTML_Tag_Processor', 'duplicate_attributes')) {
+      $processor = new WP_HTML_Tag_Processor($html);
+      while ($processor->next_tag()) {
+        $names = $processor->get_attribute_names_with_prefix('on');
+        if (!empty($names)) {
+          foreach ($names as $name) {
+            $processor->remove_attribute($name);
+          }
+        }
+        foreach ($urlAttrs as $attr) {
+          $value = $processor->get_attribute($attr);
+          if ($attr === 'srcdoc' ? is_string($value) : self::isScriptUrl($value, $attr)) {
+            $processor->remove_attribute($attr);
+          }
+        }
+      }
+      return $processor->get_updated_html();
+    }
+    return self::neutralizeActiveHtmlByPattern($html);
+  }
+  /**
+   * neutralizeActiveHtml() for WordPress older than 6.3.2 (no tag processor, or one that keeps repeated attributes).
+   * It doesn't look for where a tag ends (a quoted value may hold ">", textarea text may hold a tag, an attribute may
+   * follow "/" or a closing quote without a space). Every on...= / srcdoc= and every attribute with a script URL that
+   * follows a space, "/" or a quote is renamed to data-ums-off-..., wherever it stands. Only the name changes: values,
+   * quotes and tags stay, so the markup is read the same way. Text that merely looks like "onfoo=" gets the prefix too.
+   * @param string $html
+   * @return string
+   */
+  public static function neutralizeActiveHtmlByPattern($html)
+  {
+    if (!is_string($html) || $html === '' || strpos($html, '<') === false) {
+      return $html;
+    }
+    $before = '(?<=[\t\n\f\r \/"\'])';
+    // Event handlers are "on" + 3 letters or more (oncut, onend, onerror...), so text like "one = two" is left alone
+    $html = preg_replace('/' . $before . '(?=(?:on[a-z]{3}[^\t\n\f\r \/>="\']*|srcdoc)\s*=)/i', 'data-ums-off-', $html);
+    return preg_replace_callback(
+      '/' . $before . '(href|src|action|formaction|xlink:href|data|poster|background)(\s*=\s*)("[^"]*"|\'[^\']*\'|[^\t\n\f\r >]*)/i',
+      function ($m) {
+        $url = $m[3];
+        if (strlen($url) > 1 && ($url[0] === '"' || $url[0] === "'") && substr($url, -1) === $url[0]) {
+          $url = substr($url, 1, -1);
+        }
+        return utilsUms::isScriptUrl($url, strtolower($m[1])) ? 'data-ums-off-' . $m[0] : $m[0];
+      },
+      $html
+    );
+  }
 }

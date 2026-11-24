@@ -44,11 +44,15 @@ class templatesUms extends moduleUms
     $this->loadTooltipstered();
     $this->loadChosenSelects(); // Init Chosen library
   }
-  public function loadCoreJs()
+  /**
+   * @param bool $again Enqueue again even if it was done in this request: the block editor collects the assets of its
+   *                    iframe in a separate script registry (enqueue_block_assets), where the first enqueue is not seen.
+   */
+  public function loadCoreJs($again = false)
   {
     static $loaded = false;
 
-    if (!$loaded) {
+    if (!$loaded || $again) {
       frameUms::_()->addScript('jquery');
       frameUms::_()->addScript('commonUms', UMS_JS_PATH . 'common.js', ['jquery']);
       frameUms::_()->addScript('coreUms', UMS_JS_PATH . 'core.js', ['jquery']);
@@ -87,6 +91,12 @@ class templatesUms extends moduleUms
       frameUms::_()->addJSVar('coreUms', 'UMS_DATA', $jsData);
 
       $loaded = true;
+    } elseif (function_exists('wp_script_is') && wp_script_is('coreUms', 'registered') && !wp_script_is('coreUms', 'enqueued')) {
+      // The builder preview list (maps view getBuilderPreviewAssets) loads these and then takes them off the queue. A map
+      // drawn on that page afterwards (Elementor preview) must still get them first: the engine scripts need them and
+      // don't list them as dependencies, so without this they were printed too late and the map never started.
+      wp_enqueue_script('commonUms');
+      wp_enqueue_script('coreUms');
     }
   }
   public function loadCoreCss()
