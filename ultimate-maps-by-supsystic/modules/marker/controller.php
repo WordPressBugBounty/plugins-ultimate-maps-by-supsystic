@@ -219,7 +219,7 @@ class markerControllerUms extends controllerUms
         // Save Marker sort order
         $markersIds['markers_list'][] = $data[$i]['id'];
         // Marker Icon Image
-        $icon = '<div class="egm-marker-icon"><img src="' . $data[$i]['icon_data']['path'] . '" /></div>';
+        $icon = '<div class="egm-marker-icon"><img src="' . esc_attr($data[$i]['icon_data']['path']) . '" /></div>';
         $data[$i]['icon_img'] = preg_replace('/\s\s+/', ' ', trim($icon));
 
         // Marker Coordinates

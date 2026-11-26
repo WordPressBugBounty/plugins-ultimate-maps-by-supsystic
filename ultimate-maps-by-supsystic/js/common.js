@@ -420,21 +420,21 @@ function callUserFuncArray(cb, parameters) {
   // *     returns 1: true
   // *     example 2: call_user_func_array('isNaN', [1]);
   // *     returns 2: false
-  var func;
+  var obj = null,
+    func = cb;
 
   if (typeof cb === 'string') {
-    func = typeof this[cb] === 'function' ? this[cb] : (func = new Function(null, 'return ' + cb)());
+    func = window[cb];
   } else if (Object.prototype.toString.call(cb) === '[object Array]') {
-    func = typeof cb[0] == 'string' ? eval(cb[0] + "['" + cb[1] + "']") : (func = cb[0][cb[1]]);
-  } else if (typeof cb === 'function') {
-    func = cb;
+    obj = typeof cb[0] === 'string' ? window[cb[0]] : cb[0];
+    func = obj ? obj[cb[1]] : null;
   }
 
   if (typeof func !== 'function') {
     throw new Error(func + ' is not a valid function');
   }
 
-  return typeof cb[0] === 'string' ? func.apply(eval(cb[0]), parameters) : typeof cb[0] !== 'object' ? func.apply(null, parameters) : func.apply(cb[0], parameters);
+  return func.apply(obj, parameters);
 }
 jQuery.fn.zoom = function (level) {
   jQuery(this).data('zoom', level);

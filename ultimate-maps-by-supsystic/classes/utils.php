@@ -802,4 +802,14 @@ class utilsUms
       $html
     );
   }
+  /**
+   * Square brackets that can't start a shortcode (an invisible character after them). Also the ones written as entities:
+   * an editor turns those into brackets when the text is saved again.
+   * @param mixed $text
+   * @return mixed
+   */
+  public static function disableShortcodes($text)
+  {
+    return is_string($text) ? preg_replace('/(?:\[|&#0*91;|&#x0*5b;|&lbrack;|&lsqb;)(?!\s|\xE2\x80\x8B)/i', "[\xE2\x80\x8B", $text) : $text;
+  }
 }

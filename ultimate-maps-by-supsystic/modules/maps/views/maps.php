@@ -176,6 +176,8 @@ class mapsViewUms extends viewUms
     if (empty($mapObj)) {
       return isset($params['id']) ? sprintf(__('Map with ID %d not found', UMS_LANG_CODE), $params['id']) : __('Map not found', UMS_LANG_CODE);
     }
+    // Asked before the shortcode attributes are applied: they must not switch it off
+    $visitorMarkers = !empty($mapObj['params']['frontend_add_markers']);
     $mapObj = $this->applyShortcodeHtmlParams($mapObj, $params);
     $mapObj = $this->applyShortcodeMapParams($mapObj, $params);
 
@@ -213,7 +215,7 @@ class mapsViewUms extends viewUms
       }
       // Maps that take markers from site visitors (PRO "Add markers from the front end"): their markers can't run
       // script on the page. Markers of the other maps come from the site's own editors and are printed as saved.
-      if (!empty($mapObj['params']['frontend_add_markers'])) {
+      if ($visitorMarkers || !empty($mapObj['params']['frontend_add_markers'])) {
         $mapObj['markers'] = $this->_neutralizeMarkersForOutput($mapObj['markers']);
       }
     }
@@ -228,7 +230,7 @@ class mapsViewUms extends viewUms
       frameUms::_()->getModule('templates')->loadFontAwesome();
     }
 
-    $mapObj['params']['markers_list_type'] = isset($params['markers_list_type']) ? $params['markers_list_type'] : (isset($mapObj['params']['markers_list_type']) && !empty($mapObj['params']['markers_list_type']) ? $mapObj['params']['markers_list_type'] : '');
+    $mapObj['params']['markers_list_type'] = isset($params['markers_list_type']) ? $this->_cleanShortcodeParam('markers_list_type', $params['markers_list_type']) : (isset($mapObj['params']['markers_list_type']) && !empty($mapObj['params']['markers_list_type']) ? $mapObj['params']['markers_list_type'] : '');
     $mapObj = dispatcherUms::applyFilters('mapDataRender', $mapObj);
     $mapObj['params']['ss_html'] = $this->generateSocialSharingHtml($mapObj);
 
@@ -320,10 +322,31 @@ class mapsViewUms extends viewUms
         if (in_array($code, $this->_paramsCanNotBeEmpty) && empty($params[$code])) {
           continue;
         }
-        $mapObj['html_options'][$code] = $params[$code];
+        $mapObj['html_options'][$code] = $this->_cleanShortcodeParam($code, $params[$code]);
       }
     }
     return $mapObj;
+  }
+  /**
+   * Values of shortcode attributes are written by everybody who can write posts, and WordPress turns \x3c in them into "<".
+   * They get into HTML attributes, styles and scripts of the page: they can't open a tag, and the ones used in styles can't
+   * add rules.
+   */
+  private function _cleanShortcodeParam($code, $value)
+  {
+    if (is_array($value)) {
+      foreach ($value as $k => $v) {
+        $value[$k] = $this->_cleanShortcodeParam($code, $v);
+      }
+      return $value;
+    }
+    if (!is_string($value)) {
+      return $value;
+    }
+    if (in_array($code, $this->_shortCodeHtmlParams, true) || preg_match('/_(?:color|size|units|width|height|dimension)$|^slider_simple_table_width_/', $code)) {
+      return str_replace(['{', '}', '<', '>', ';', '@', '\\', '"', "'", '/*'], '', $value);
+    }
+    return str_replace(['<', '>', '"'], ['&lt;', '&gt;', '&quot;'], $value);
   }
   public function applyShortcodeMapParams($mapObj, $params)
   {
@@ -367,7 +390,11 @@ class mapsViewUms extends viewUms
         if (in_array($code, $this->_paramsCanNotBeEmpty) && empty($params[$code])) {
           continue;
         }
-        $mapObj['params'][$code] = $params[$code];
+        // Lists (KML files) come only from the map itself
+        if (!is_array($params[$code]) && (0 === strpos($code, 'kml_') || (isset($mapObj['params'][$code]) && is_array($mapObj['params'][$code])))) {
+          continue;
+        }
+        $mapObj['params'][$code] = $this->_cleanShortcodeParam($code, $params[$code]);
       }
     }
     return $mapObj;

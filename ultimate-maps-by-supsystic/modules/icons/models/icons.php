@@ -142,15 +142,18 @@ class iconsModelUms extends modelUms
       $this->pushError(__('File not found', UMS_LANG_CODE));
       return false;
     }
-    $imageinfo = getimagesize($url, $imgProp);
-    if (empty($imageinfo)) {
+    // Only pictures, and only from public web addresses
+    $response = wp_http_validate_url($url) ? wp_safe_remote_get($url, ['timeout' => 10, 'limit_response_size' => 5 * MB_IN_BYTES]) : false;
+    $image = $response && 200 === (int) wp_remote_retrieve_response_code($response) ? wp_remote_retrieve_body($response) : '';
+    $imageinfo = $image !== '' && function_exists('getimagesizefromstring') ? @getimagesizefromstring($image) : false;
+    if (empty($imageinfo) || !in_array($imageinfo['mime'], ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp', 'image/avif'], true)) {
       $this->pushError(__('Cannot get image', UMS_LANG_CODE));
       return false;
     }
     $fileExt = str_replace('image/', '', $imageinfo['mime']);
     $filename = utilsUms::getRandStr(8) . '.' . $fileExt;
     $dest = $this->getIconsFullPath() . $filename;
-    file_put_contents($dest, fopen($url, 'r'));
+    file_put_contents($dest, $image);
     $newIconId = frameUms::_()
       ->getTable('icons')
       ->store(['path' => $filename], 'insert');

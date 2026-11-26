@@ -4,7 +4,7 @@
  * Plugin Name: Ultimate Maps by Supsystic
  * Plugin URI: https://supsystic.com/plugins/ultimate-maps/
  * Description: Interactive OpenStreetMap and Leaflet maps with unlimited markers, categories and clustering. No Google API key and no requests to Google.
- * Version: 1.8.0
+ * Version: 1.8.1
  * Author: supsystic.com
  * Author URI: http://supsystic.com
  * Text Domain: ultimate-maps-by-supsystic
@@ -46,10 +46,9 @@ importClassUms('modInstallerUms');
 importClassUms('installerDbUpdaterUms');
 importClassUms('dateUms');
 /**
- * Check plugin version - maybe we need to update database, and check global errors in request
+ * Check plugin version - maybe we need to update database
  */
 installerUms::update();
-errorsUms::init();
 /**
  * Start application
  */

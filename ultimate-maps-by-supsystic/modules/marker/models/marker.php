@@ -25,6 +25,14 @@ class markerModelUms extends modelUms
     $update = (bool) $id;
     if (!empty($marker['title'])) {
       $marker = apply_filters('ums_before_marker_save', $marker);
+      // Texts of site visitors (the front-end form): a shortcode in them is only text
+      if ('frontend_actions' === frameUms::_()->getMod() && !current_user_can('edit_posts')) {
+        foreach (['title', 'description', 'address'] as $textKey) {
+          if (isset($marker[$textKey])) {
+            $marker[$textKey] = utilsUms::disableShortcodes($marker[$textKey]);
+          }
+        }
+      }
       if (isset($marker['description'])) {
         //Replace site url in markers descriptions backend. Fixed site migration issue.
         $marker['description'] = str_replace(UMS_SITE_URL, 'UMS_SITE_URL', $marker['description']);

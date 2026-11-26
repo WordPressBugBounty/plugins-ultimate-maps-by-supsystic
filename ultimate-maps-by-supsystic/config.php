@@ -52,7 +52,7 @@ define('UMS_CURRENT', 'current');
 define('UMS_EOL', "\n");
 
 define('UMS_PLUGIN_INSTALLED', true);
-define('UMS_VERSION_PLUGIN', '1.8.0');
+define('UMS_VERSION_PLUGIN', '1.8.1');
 define('UMS_USER', 'user');
 
 define('UMS_CLASS_PREFIX', 'umsc');
@@ -61,7 +61,6 @@ define('UMS_TEST_MODE', true);
 
 define('UMS_SUCCESS', 'Success');
 define('UMS_FAILED', 'Failed');
-define('UMS_ERRORS', 'umsErrors');
 
 define('UMS_ADMIN', 'admin');
 define('UMS_LOGGED', 'logged');

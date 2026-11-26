@@ -130,7 +130,7 @@ class csvControllerUms extends controllerUms
               foreach ($fileArray as $i => $row) {
                 $map = [];
                 foreach ($keys as $j => $key) {
-                  $value = $this->_prepareValueToImport($row[$j]);
+                  $value = $this->_prepareValueToImport($row[$j], $key);
                   if (strpos($key, '.')) {
                     $realKeys = explode('.', $key);
                     $realKey = array_pop($realKeys);
@@ -173,7 +173,7 @@ class csvControllerUms extends controllerUms
               foreach ($fileArray as $i => $row) {
                 $marker = [];
                 foreach ($keys as $j => $key) {
-                  $this->_setKeyVal($marker, $key, $this->_prepareValueToImport($row[$j]));
+                  $this->_setKeyVal($marker, $key, $this->_prepareValueToImport($row[$j], $key));
                 }
                 if (isset($marker['id']) && !$markerModel->existsId($marker['id'])) {
                   unset($marker['id']);
@@ -266,10 +266,18 @@ class csvControllerUms extends controllerUms
     $sitePath = !is_array($sitePath) ? $sitePath : '';
     return htmlspecialchars($sitePath);
   }
-  private function _prepareValueToImport($val)
+  private function _prepareValueToImport($val, $key = '')
   {
     $sitePath = $this->_getSitePath();
-    return str_replace('[UMS_SITE_PATH]', $sitePath, htmlspecialchars_decode(addslashes($val)));
+    $val = str_replace('[UMS_SITE_PATH]', $sitePath, htmlspecialchars_decode(addslashes($val)));
+    // Without the unfiltered_html right a file goes through the same cleaning as the forms
+    if (!current_user_can('unfiltered_html')) {
+      $keys = explode('.', (string) $key);
+      $cell = [trim(end($keys)) => $val];
+      reqUms::sanitize_array($cell);
+      $val = reset($cell);
+    }
+    return $val;
   }
   private function _toYesNo($val)
   {

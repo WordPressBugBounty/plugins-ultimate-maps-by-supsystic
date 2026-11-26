@@ -38,12 +38,16 @@ class reqUms
           $value = strip_tags($value, $allowed);
           // Site visitors and roles without the unfiltered_html right: keep the formatting, drop what runs script
           if (!function_exists('current_user_can') || !current_user_can('unfiltered_html')) {
-            $value = utilsUms::neutralizeActiveHtml($value);
+            // Backslashes are dropped on output, so they must not hide anything here
+            $value = utilsUms::neutralizeActiveHtml(str_replace('\\', '', $value));
           }
         }
       } else {
         if (!is_array($value)) {
           $value = sanitize_text_field($value);
+          if ('marker_link_src' === $key && utilsUms::isScriptUrl($value) && (!function_exists('current_user_can') || !current_user_can('unfiltered_html'))) {
+            $value = '';
+          }
         } else {
           self::sanitize_array($value);
         }

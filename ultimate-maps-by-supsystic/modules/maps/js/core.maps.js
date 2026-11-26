@@ -359,7 +359,8 @@ umsBaseMap.prototype._refreshMarkerInfoWndStyle = function () {
   if (!this._$markerInfoWndStyle) {
     this._$markerInfoWndStyle = jQuery('<style id="umsMarkerInfoWndStyle_' + this._clearElementId + '">').appendTo('body');
   }
-  this._$markerInfoWndStyle.html(styleHtml);
+  // As text: .html() of jQuery runs markup found in the values
+  this._$markerInfoWndStyle.text(styleHtml);
 };
 umsBaseMap.prototype._generateMarkerInfoWndStyle = function () {
   //this._methodRedefineNotice('umsBaseMap.prototype._generateMarkerInfoWndStyle');
